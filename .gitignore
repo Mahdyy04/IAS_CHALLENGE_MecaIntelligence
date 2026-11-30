@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.streamlit/
+data/uploads/
+data/output/
+*.db
+*.sqlite
+*.sqlite3

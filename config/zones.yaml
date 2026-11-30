@@ -1,0 +1,26 @@
+camera_resolution: [1280, 720]
+
+zones:
+  - id: green_1
+    level: green
+    polygon: [[0, 0], [400, 0], [400, 720], [0, 720]]
+    required_ppe: []
+  - id: orange_1
+    level: orange
+    polygon: [[400, 0], [850, 0], [850, 720], [400, 720]]
+    required_ppe: [helmet]
+  - id: red_1
+    level: red
+    polygon: [[850, 0], [1280, 0], [1280, 720], [850, 720]]
+    required_ppe: [helmet]
+    restricted: true
+
+ppe_model:
+  weights: models/ppe.pt
+  helmet_classes: [helmet]
+  no_helmet_classes: []
+
+priority_by_level:
+  green: low
+  orange: medium
+  red: high
