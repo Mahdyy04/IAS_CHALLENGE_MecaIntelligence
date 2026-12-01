@@ -1,4 +1,5 @@
 import argparse
+import sqlite3
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -126,8 +127,6 @@ def run(args: argparse.Namespace) -> int:
                         snapshot = Path("snapshots") / f"event_{event_id}.jpg"
                         snapshot.parent.mkdir(parents=True, exist_ok=True)
                         cv2.imwrite(str(snapshot), frame)
-                        from .db import list_events, init_db
-                        import sqlite3
                         with sqlite3.connect(args.db) as connection:
                             connection.execute(
                                 "UPDATE events SET image_path = ? WHERE id = ?",
