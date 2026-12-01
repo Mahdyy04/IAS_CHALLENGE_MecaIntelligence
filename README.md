@@ -316,6 +316,19 @@ Plan:
 
 ---
 
+## Project report
+
+The current project report is available as `outputs/MecaIntelligence_Project_Report.pdf`, with an editable Markdown source beside it. To regenerate the PDF:
+
+```bash
+pip install -e ".[report]"
+python scripts/build_report.py
+```
+
+The report records implementation status and limitations; it contains no unmeasured performance claims.
+
+---
+
 ## 11. Ethics and safety constraints (must be reflected in code and report)
 
 - Get authorization before filming people in a workshop. For the PoC prefer **self-filmed clips with consenting teammates** or properly sourced videos (record source and license).
