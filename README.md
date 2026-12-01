@@ -105,7 +105,7 @@ Explicit non-goals: training a network from scratch, face recognition, connectin
 | Layer | Tool | Notes |
 |---|---|---|
 | Language | Python 3.9–3.12 | |
-| Detection / tracking | **Ultralytics YOLO** (`ultralytics` package, PyTorch backend) | Start with `yolov8n.pt` (fast on CPU) |
+| Detection / tracking | **Ultralytics YOLO** (`ultralytics>=8.4`, PyTorch backend) | Start with `yolo26n.pt` (fast on CPU) |
 | Video I/O, drawing | **OpenCV** (`opencv-python`) | |
 | Geometry / annotation helpers | `supervision` (optional) | Its API changes between versions; for point-in-polygon prefer `cv2.pointPolygonTest` |
 | Storage | **SQLite** (`sqlite3`, stdlib) | single file `events.db` |
@@ -128,29 +128,36 @@ Hardware/OS of the human is **unknown**: assume a normal laptop, possibly CPU on
 
 ---
 
-## 6. Proposed repository layout
+## 6. Repository layout
 
 ```
-safety-monitor/
+IAS_CHALLENGE_MecaIntelligence/
 ├── README.md
-├── requirements.txt
+├── pyproject.toml            # package metadata, optional extras, platform pins
+├── requirements.txt          # runtime dependencies (ultralytics>=8.4 for YOLO26)
 ├── config/
 │   └── zones.yaml            # zones + required PPE per zone
 ├── data/
 │   ├── videos/               # test clips (note source/license of each)
 │   └── ground_truth.csv      # manual labels for evaluation
-├── models/                   # PPE weights (.pt)
+├── models/                   # external PPE weights (.pt, not bundled)
 ├── snapshots/                # evidence images
 ├── events.db                 # created at first run
-├── outputs/                  # annotated videos, eval results, screenshots for the report
+├── outputs/                  # annotated videos, eval results, project report
+├── scripts/
+│   └── build_report.py       # Markdown -> ReportLab PDF generator
+├── tests/                    # pytest suite (DB, rules, pipeline, evaluate, live monitor)
 └── src/
     ├── db.py                 # DB init + insert/update/query (THE shared contract)
-    ├── detector.py           # load YOLO model(s), run inference/tracking
-    ├── zones.py              # load zones, point-in-polygon
-    ├── rules.py              # PPE association + debounce + event emission
-    ├── pipeline.py           # CLI: python -m src.pipeline --source data/videos/a.mp4
-    ├── evaluate.py           # compares events.db with ground_truth.csv
-    └── dashboard.py          # streamlit run src/dashboard.py
+    ├── database.py           # backward-compatible alias for db.py
+    ├── detector.py           # load YOLO26/PPE model(s), run inference/tracking
+    ├── zones.py              # load zones, resolution-aware scaling, point-in-polygon
+    ├── rules.py              # PPE association + debounce/cooldown + live telemetry state
+    ├── pipeline.py           # CLI: python -m src.pipeline --source data/videos/untitled.mp4
+    ├── cli.py                # compatibility CLI entrypoint
+    ├── live_monitor.py       # thread-safe webcam/video engine for real-time dashboard streaming
+    ├── evaluate.py           # compares events.db against ground_truth.csv intervals
+    └── dashboard.py          # streamlit run src/dashboard.py (Safety Operations Center)
 ```
 
 ---
@@ -193,10 +200,10 @@ update_status(event_id: int, new_status: str, comment: str | None = None)
 ## 8. Detection and rule logic (technical details)
 
 ### 8.1 Models
-- A standard COCO YOLO (`yolov8n.pt`) detects **persons** (class id `0`) but **does NOT detect helmets**.
+- A standard COCO YOLO (`yolo26n.pt`) detects **persons** (class id `0`) but **does NOT detect helmets**.
 - Helmet/PPE detection needs either:
   1. **A pretrained PPE/hard-hat YOLO model** (`.pt` weights from Roboflow Universe, Kaggle, or Hugging Face; check license). **Preferred, fastest.**
-  2. **Fine-tuning** `yolov8n.pt` on a public hard-hat dataset in Google Colab (about 20–40 min for a small dataset). Fallback only.
+  2. **Fine-tuning** `yolo26n.pt` on a public hard-hat dataset in Google Colab (about 20–40 min for a small dataset). Fallback only.
 - Inspect `model.names` to learn the class names of the chosen PPE model (they vary: for example `helmet`, `no-helmet`, `head`, `hard-hat`...). **Do not hardcode names before checking.** Put the mapping in config.
 - The locally supplied checkpoint has embedded classes `Helmet`, `Goggles`, `Jacket`, `Gloves`, and `Footwear`; its metadata identifies a YOLOv8s detection model. It has no `person` or explicit `no-helmet` class, so the pipeline combines it with the separate COCO person detector and associates detected helmets geometrically. The config must use the exact class spelling `Helmet`.
 - The checkpoint is not included in this repository because its dataset, license, and accuracy are unknown. Obtain a licensed PPE checkpoint and set its path with `--ppe-model` or in `config/zones.yaml`; update the class mapping to match its labels. Do not treat metadata findings as evidence of detection performance.
@@ -257,43 +264,74 @@ priority_by_level: {green: low, orange: medium, red: high}
 - Event types for the PoC: `no_helmet` (person in a zone whose `required_ppe` includes helmet, without helmet) and `zone_intrusion` (person inside a `restricted` zone).
 
 ### 8.5 Performance tips (CPU)
-`yolov8n`, `imgsz=640`, `vid_stride=2` or `3`, resize large frames, no `show=True` in batch/eval runs.
+`yolo26n`, `imgsz=640`, `vid_stride=2` or `3`, resize large frames, no `show=True` in batch/eval runs.
 
 ---
 
 ## 9. Running the PoC and dashboard
 
-Run commands from the project directory:
+Create a Python 3.10–3.12 virtual environment and install dependencies from the project directory:
 
-```powershell
-cd C:\path\to\IAS_CHALLENGE_MecaIntelligence
-python -m pip install -r requirements.txt
+```bash
+python3 -m venv .venv
+source .venv/bin/activate          # Windows PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install -e ".[test,report]"
 ```
 
-Put a test clip in `data/videos/`, then run the detection pipeline:
+*(Or `python -m pip install -r requirements.txt` for runtime dependencies only. Intel macOS compatibility pins for `numpy<2`, `opencv-python<4.12`, `pandas<3`, and `pyarrow<20` are handled automatically via environment markers.)*
 
-```powershell
-python -m src.pipeline --source data/videos/your_clip.mp4 --output outputs/your_clip_annotated.mp4
-```
+### Option A — Launch the Real-Time Safety Operations Center (recommended)
 
-For a webcam, use `--source 0` instead of the video path. The default person model is `yolov8n.pt`; Ultralytics may download it on first use. The PPE model defaults to the path in `config/zones.yaml`; the checkpoint itself is not distributed here, so provide a compatible licensed checkpoint before running. Pipeline events go to `events.db`, evidence images to `snapshots/`, and annotated video to `outputs/`. Stop a webcam run with Ctrl+C.
+You can open your **webcam**, play a **sample video** (with loop playback), or **upload a video** directly inside the Streamlit dashboard — no separate CLI terminal required:
 
-Start the dashboard in a separate terminal, also from the project directory:
-
-```powershell
+```bash
 streamlit run src/dashboard.py
 ```
 
-Open the local URL printed by Streamlit (normally `http://localhost:8501`). It reads the same `events.db`; if the pipeline has not created events yet, the page displays “No safety events yet.” Update the example polygons in `config/zones.yaml` to match the camera view and frame resolution before interpreting zone events.
+Open the local URL printed by Streamlit (normally `http://localhost:8501`), choose **Webcam**, **Sample Video**, or **Upload Video** in the sidebar Control Deck, and click **▶ Start Live Monitor**.
 
-### Dashboard features
+### Option B — Run the Batch / CLI Detection Pipeline
 
-Current prototype:
-- Event list (id, time, type, zone, priority, confidence, status) with status/zone/priority filters.
-- Select an event to show its details and evidence image.
-- **Confirm** (`verified`), **Reject** (`rejected`), and **Close** (`closed`) buttons update the selected event through `update_status`; each action clears the detail selection.
-- KPI row: total events, open events, and rejected ratio (a proxy for false alarms).
-- Display the banner "AI detections are potential reports and must be verified by a competent person."
+Put a test clip in `data/videos/`, then run the detection pipeline:
+
+```bash
+python -m src.pipeline --source data/videos/untitled.mp4 --output outputs/untitled_yolo26_annotated.mp4
+```
+
+Or use the installed console entrypoint `safety-monitor --source ...`. For a webcam from the CLI, use `--source 0` (stop with `Ctrl+C`).
+
+Key CLI options:
+- `--model yolo26n.pt` — default person detector (`ultralytics>=8.4`; auto-downloads on first use; `yolo26s.pt` / `yolo26m.pt` also supported)
+- `--ppe-model <path>` / `--no-ppe` — override or explicitly disable PPE helmet detection. If the default checkpoint in `config/zones.yaml` (`models/yolov8s_ppe.pt`) is absent, the pipeline logs a warning and skips `no_helmet` checks to avoid false alerts while keeping `zone_intrusion` active.
+- `--stride 2` — process every Nth frame for CPU speed
+- `--debounce 15` — consecutive violating processed frames (~1.0 s at 30 fps with `stride=2`) required before emitting an event
+- `--cooldown 30.0` — cooldown seconds before re-emitting the same violation for a track/zone
+- `--db events.db`, `--snapshots-dir snapshots`, `--config config/zones.yaml`
+
+Pipeline events go to `events.db`, evidence snapshots to `snapshots/`, and annotated video to `outputs/`. Bogus VFR video FPS metadata (e.g., `1000 fps`) is automatically resolved to the clip's effective frame rate.
+
+### Dashboard features (Safety Operations Center)
+
+The upgraded multi-tab dashboard (`src/dashboard.py` + `src/live_monitor.py`) provides:
+- **Live Monitor & Real-Time Log** (background vision worker + `@st.fragment` live refresh, 0% idle CPU when stopped):
+  - In-dashboard **Webcam**, **Sample Video**, and **Upload Video** streaming with live YOLO26 model selection (`yolo26n.pt` / `yolo26s.pt` / `yolo26m.pt`) and rule sliders (confidence, stride, debounce, cooldown, zone tint, PPE toggle).
+  - Automatic resolution-aware polygon scaling (`scale_config`) so zones align on webcams and videos of any resolution.
+  - Live KPI strip (stream status, inference FPS, people detected, per-zone occupancy, session events logged).
+  - **Active Rule & Debounce Gauges**: live per-track progress bars (`frames / threshold`) and cooldown timers showing why and when an event is about to fire.
+  - **Real-Time Pipeline & DB Log Console**: millisecond-stamped structured trace (`SYSTEM`, `ZONE`, `DEBOUNCE`, `SNAPSHOT`, `DB`, `COOLDOWN`, `WARN`, `ERROR`) with stage filters showing every SQLite insert and snapshot write live.
+  - Auto-updating **Live Event Feed** cards with snapshot thumbnails and 1-click Confirm / Reject / Close buttons.
+- **Event Triage & Review**:
+  - Full KPI bar (Total, Open, Verified, Rejected ratio, Closed), multi-select filters (Status, Zone, Priority, Event type), and **CSV export**.
+  - Selectable event queue with confidence bars and a detail inspector displaying full metadata, evidence snapshot, operator comment, and **Confirm** (`verified`), **Reject** (`rejected`), and **Close** (`closed`) actions.
+- **Analytics & Zone Config**:
+  - Live charts by zone and review status, rendered zone schematic preview (`render_zone_map`), zone rules/PPE status table, and a guarded **Reset Events DB** utility for clean demos.
+- Persistent human-in-the-loop safety banner: *"AI detections are potential safety reports and must be verified by a competent person. Never connect this prototype to machine controls."*
+
+### Running tests
+
+```bash
+pytest -v
+```
 
 ---
 

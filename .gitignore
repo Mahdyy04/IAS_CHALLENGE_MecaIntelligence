@@ -8,3 +8,5 @@ data/output/
 *.db
 *.sqlite
 *.sqlite3
+*.egg-info/
+yolo*.pt

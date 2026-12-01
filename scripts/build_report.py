@@ -23,21 +23,48 @@ from reportlab.platypus import (
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "outputs" / "MecaIntelligence_Project_Report.md"
 OUTPUT = ROOT / "outputs" / "MecaIntelligence_Project_Report.pdf"
-FONT_DIR = Path("/usr/share/fonts/truetype/liberation")
+FONT_CANDIDATES = [
+    (
+        Path("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"),
+        Path("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
+        Path("/usr/share/fonts/truetype/liberation/LiberationSans-Italic.ttf"),
+        Path("/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf"),
+    ),
+    (
+        Path("/System/Library/Fonts/Supplemental/Arial.ttf"),
+        Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf"),
+        Path("/System/Library/Fonts/Supplemental/Arial Italic.ttf"),
+        Path("/System/Library/Fonts/Supplemental/Courier New.ttf"),
+    ),
+]
+
+
+FONT_SANS = "Helvetica"
+FONT_SANS_BOLD = "Helvetica-Bold"
+FONT_SANS_ITALIC = "Helvetica-Oblique"
+FONT_MONO = "Courier"
 
 
 def register_fonts() -> None:
-    pdfmetrics.registerFont(TTFont("ReportSans", str(FONT_DIR / "LiberationSans-Regular.ttf")))
-    pdfmetrics.registerFont(TTFont("ReportSans-Bold", str(FONT_DIR / "LiberationSans-Bold.ttf")))
-    pdfmetrics.registerFont(TTFont("ReportSans-Italic", str(FONT_DIR / "LiberationSans-Italic.ttf")))
-    pdfmetrics.registerFont(TTFont("ReportMono", str(FONT_DIR / "LiberationMono-Regular.ttf")))
-    pdfmetrics.registerFontFamily(
-        "ReportSans",
-        normal="ReportSans",
-        bold="ReportSans-Bold",
-        italic="ReportSans-Italic",
-        boldItalic="ReportSans-Bold",
-    )
+    global FONT_SANS, FONT_SANS_BOLD, FONT_SANS_ITALIC, FONT_MONO
+    for regular, bold, italic, mono in FONT_CANDIDATES:
+        if all(path.is_file() for path in (regular, bold, italic, mono)):
+            pdfmetrics.registerFont(TTFont("ReportSans", str(regular)))
+            pdfmetrics.registerFont(TTFont("ReportSans-Bold", str(bold)))
+            pdfmetrics.registerFont(TTFont("ReportSans-Italic", str(italic)))
+            pdfmetrics.registerFont(TTFont("ReportMono", str(mono)))
+            pdfmetrics.registerFontFamily(
+                "ReportSans",
+                normal="ReportSans",
+                bold="ReportSans-Bold",
+                italic="ReportSans-Italic",
+                boldItalic="ReportSans-Bold",
+            )
+            FONT_SANS = "ReportSans"
+            FONT_SANS_BOLD = "ReportSans-Bold"
+            FONT_SANS_ITALIC = "ReportSans-Italic"
+            FONT_MONO = "ReportMono"
+            return
 
 
 def make_styles():
@@ -46,7 +73,7 @@ def make_styles():
         "title": ParagraphStyle(
             "ReportTitle",
             parent=base["Title"],
-            fontName="ReportSans-Bold",
+            fontName=FONT_SANS_BOLD,
             fontSize=26,
             leading=32,
             textColor=colors.HexColor("#15324b"),
@@ -56,7 +83,7 @@ def make_styles():
         "subtitle": ParagraphStyle(
             "ReportSubtitle",
             parent=base["Normal"],
-            fontName="ReportSans",
+            fontName=FONT_SANS,
             fontSize=15,
             leading=21,
             alignment=TA_CENTER,
@@ -66,7 +93,7 @@ def make_styles():
         "h1": ParagraphStyle(
             "ReportH1",
             parent=base["Heading1"],
-            fontName="ReportSans-Bold",
+            fontName=FONT_SANS_BOLD,
             fontSize=17,
             leading=21,
             textColor=colors.HexColor("#15324b"),
@@ -77,7 +104,7 @@ def make_styles():
         "h2": ParagraphStyle(
             "ReportH2",
             parent=base["Heading2"],
-            fontName="ReportSans-Bold",
+            fontName=FONT_SANS_BOLD,
             fontSize=12,
             leading=15,
             textColor=colors.HexColor("#28627f"),
@@ -88,7 +115,7 @@ def make_styles():
         "body": ParagraphStyle(
             "ReportBody",
             parent=base["BodyText"],
-            fontName="ReportSans",
+            fontName=FONT_SANS,
             fontSize=9.2,
             leading=13,
             alignment=TA_LEFT,
@@ -99,7 +126,7 @@ def make_styles():
         "bullet": ParagraphStyle(
             "ReportBullet",
             parent=base["BodyText"],
-            fontName="ReportSans",
+            fontName=FONT_SANS,
             fontSize=9.2,
             leading=13,
             leftIndent=13,
@@ -108,7 +135,7 @@ def make_styles():
         ),
         "code": ParagraphStyle(
             "ReportCode",
-            fontName="ReportMono",
+            fontName=FONT_MONO,
             fontSize=7.6,
             leading=10,
             leftIndent=4,
@@ -116,14 +143,14 @@ def make_styles():
         ),
         "table": ParagraphStyle(
             "ReportTable",
-            fontName="ReportSans",
+            fontName=FONT_SANS,
             fontSize=7.4,
             leading=9.5,
             spaceAfter=0,
         ),
         "table_header": ParagraphStyle(
             "ReportTableHeader",
-            fontName="ReportSans-Bold",
+            fontName=FONT_SANS_BOLD,
             fontSize=7.5,
             leading=9.5,
             textColor=colors.white,
@@ -132,7 +159,7 @@ def make_styles():
         "quote": ParagraphStyle(
             "ReportQuote",
             parent=base["BodyText"],
-            fontName="ReportSans-Italic",
+            fontName=FONT_SANS_ITALIC,
             fontSize=8.5,
             leading=12,
             leftIndent=10,
@@ -147,7 +174,7 @@ def make_styles():
         "meta": ParagraphStyle(
             "ReportMeta",
             parent=base["Normal"],
-            fontName="ReportSans",
+            fontName=FONT_SANS,
             fontSize=10,
             leading=17,
             alignment=TA_CENTER,
@@ -159,7 +186,7 @@ def make_styles():
 
 def inline_markup(text: str) -> str:
     text = escape(text)
-    text = re.sub(r"`([^`]+)`", r'<font name="ReportMono">\1</font>', text)
+    text = re.sub(r"`([^`]+)`", rf'<font name="{FONT_MONO}">\1</font>', text)
     text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
     text = re.sub(r"\*(.+?)\*", r"<i>\1</i>", text)
     return text
@@ -325,7 +352,7 @@ def markdown_to_story(markdown: str, styles) -> list:
 
 def draw_footer(canvas, doc):
     canvas.saveState()
-    canvas.setFont("ReportSans", 7.5)
+    canvas.setFont(FONT_SANS, 7.5)
     canvas.setFillColor(colors.HexColor("#647783"))
     canvas.drawString(18 * mm, 12 * mm, "MecaIntelligence · Project report · 1 December 2026")
     canvas.drawRightString(A4[0] - 18 * mm, 12 * mm, f"Page {doc.page}")

@@ -28,22 +28,21 @@ def evaluate(ground_truth_path: str, db_path: str, tolerance: float) -> dict:
     else:
         unmatched = set(truth.index)
         for _, event in events.iterrows():
+            event_time = float(event.get("video_time_s") or 0.0)
+            end_times = truth["end_s"].fillna(truth["start_s"]) if "end_s" in truth.columns else truth["start_s"]
             matches = truth[
                 (truth["clip"] == event.get("source"))
                 & (truth["event_type"] == event.get("event_type"))
                 & (truth["zone_id"] == event.get("zone_id"))
-                & (abs(truth["start_s"] - float(event.get("video_time_s") or 0)) <= tolerance)
+                & (event_time >= truth["start_s"] - tolerance)
+                & (event_time <= end_times + tolerance)
             ]
-            if not matches.empty:
-                index = matches.index[0]
-                if index in unmatched:
-                    true_positives += 1
-                    unmatched.remove(index)
-                    detection_delays.append(
-                        float(event.get("video_time_s") or 0) - float(matches.iloc[0]["start_s"])
-                    )
-                else:
-                    false_positives += 1
+            unmatched_matches = matches[matches.index.isin(unmatched)]
+            if not unmatched_matches.empty:
+                index = unmatched_matches.index[0]
+                true_positives += 1
+                unmatched.remove(index)
+                detection_delays.append(event_time - float(unmatched_matches.iloc[0]["start_s"]))
             else:
                 false_positives += 1
         false_negatives = len(unmatched)
@@ -71,6 +70,13 @@ def main() -> None:
         writer = csv.DictWriter(file, fieldnames=list(result))
         writer.writeheader()
         writer.writerow(result)
+    delay = result["mean_detection_delay_s"]
+    delay_text = f"{delay:.2f}s" if delay is not None else "n/a"
+    print(
+        f"TP={result['tp']} FP={result['fp']} FN={result['fn']} | "
+        f"Precision={result['precision']:.3f} Recall={result['recall']:.3f} | "
+        f"Mean delay={delay_text}"
+    )
     print(f"Wrote evaluation results to {output}")
 
 
