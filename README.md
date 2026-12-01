@@ -198,6 +198,8 @@ update_status(event_id: int, new_status: str, comment: str | None = None)
   1. **A pretrained PPE/hard-hat YOLO model** (`.pt` weights from Roboflow Universe, Kaggle, or Hugging Face; check license). **Preferred, fastest.**
   2. **Fine-tuning** `yolov8n.pt` on a public hard-hat dataset in Google Colab (about 20–40 min for a small dataset). Fallback only.
 - Inspect `model.names` to learn the class names of the chosen PPE model (they vary: for example `helmet`, `no-helmet`, `head`, `hard-hat`...). **Do not hardcode names before checking.** Put the mapping in config.
+- The locally supplied checkpoint has embedded classes `Helmet`, `Goggles`, `Jacket`, `Gloves`, and `Footwear`; its metadata identifies a YOLOv8s detection model. It has no `person` or explicit `no-helmet` class, so the pipeline combines it with the separate COCO person detector and associates detected helmets geometrically. The config must use the exact class spelling `Helmet`.
+- The checkpoint is not included in this repository because its dataset, license, and accuracy are unknown. Obtain a licensed PPE checkpoint and set its path with `--ppe-model` or in `config/zones.yaml`; update the class mapping to match its labels. Do not treat metadata findings as evidence of detection performance.
 - Two possible setups: (a) one PPE model that also detects persons; (b) COCO model for persons + PPE model for helmets (run both per frame).
 
 ### 8.2 Person–helmet association
@@ -259,7 +261,32 @@ priority_by_level: {green: low, orange: medium, red: high}
 
 ---
 
-## 9. Dashboard (Streamlit)
+## 9. Running the PoC and dashboard
+
+Run commands from the project directory:
+
+```powershell
+cd C:\path\to\IAS_CHALLENGE_MecaIntelligence
+python -m pip install -r requirements.txt
+```
+
+Put a test clip in `data/videos/`, then run the detection pipeline:
+
+```powershell
+python -m src.pipeline --source data/videos/your_clip.mp4 --output outputs/your_clip_annotated.mp4
+```
+
+For a webcam, use `--source 0` instead of the video path. The default person model is `yolov8n.pt`; Ultralytics may download it on first use. The PPE model defaults to the path in `config/zones.yaml`; the checkpoint itself is not distributed here, so provide a compatible licensed checkpoint before running. Pipeline events go to `events.db`, evidence images to `snapshots/`, and annotated video to `outputs/`. Stop a webcam run with Ctrl+C.
+
+Start the dashboard in a separate terminal, also from the project directory:
+
+```powershell
+streamlit run src/dashboard.py
+```
+
+Open the local URL printed by Streamlit (normally `http://localhost:8501`). It reads the same `events.db`; if the pipeline has not created events yet, the page displays “No safety events yet.” Update the example polygons in `config/zones.yaml` to match the camera view and frame resolution before interpreting zone events.
+
+### Dashboard features
 
 Minimum viable:
 - Table of events (id, time, type, zone, priority, confidence, status), filters by status/zone/priority.
@@ -268,8 +295,6 @@ Minimum viable:
 - KPI row: total events, open events, rejected ratio (a proxy for false alarms), average time-to-close.
 - Auto-refresh (button or `st.rerun` / `st.autorefresh` equivalent in installed version).
 - Display the banner "AI detections are potential reports and must be verified by a competent person."
-
-Run: `streamlit run src/dashboard.py`
 
 ---
 

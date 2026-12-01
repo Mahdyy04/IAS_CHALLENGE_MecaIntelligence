@@ -16,8 +16,8 @@ zones:
     restricted: true
 
 ppe_model:
-  weights: models/ppe.pt
-  helmet_classes: [helmet]
+  weights: models/yolov8s_ppe.pt
+  helmet_classes: [Helmet]
   no_helmet_classes: []
 
 priority_by_level:

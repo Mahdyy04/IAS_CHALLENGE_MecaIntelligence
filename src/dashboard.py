@@ -3,7 +3,10 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from .db import list_events, update_status
+if __package__:
+    from .db import list_events, update_status
+else:
+    from db import list_events, update_status
 
 
 DB_PATH = "events.db"

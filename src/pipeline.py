@@ -39,7 +39,10 @@ def run(args: argparse.Namespace) -> int:
     init_db(args.db)
     config = load_config(args.config)
     person_detector = VisionDetector(args.model, args.confidence, classes=[0])
-    ppe_detector = VisionDetector(args.ppe_model, args.confidence) if args.ppe_model else None
+    ppe_model_path = args.ppe_model or config.get("ppe_model", {}).get("weights")
+    ppe_detector = (
+        VisionDetector(ppe_model_path, args.confidence) if ppe_model_path else None
+    )
     rules = SafetyRules(args.db, args.debounce, args.cooldown)
 
     if isinstance(source, int):
