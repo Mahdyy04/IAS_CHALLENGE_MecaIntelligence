@@ -6,7 +6,7 @@ from ultralytics import YOLO
 class VisionDetector:
     def __init__(
         self,
-        model_path: str = "yolov8n.pt",
+        model_path: str = "yolo26n.pt",
         confidence: float = 0.25,
         classes: list[int] | None = None,
     ) -> None:
