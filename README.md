@@ -53,7 +53,7 @@ Three approaches were compared on the poster: **A** AI video monitoring only, **
 ### 2.4 TO-BE process
 `AI Detection → Alerts & Notification → Risk Assessment/Prioritization → Corrective Action → Verification → Continuous Monitoring`
 
-The PoC concretely implements: **AI detection → event creation/alert → dashboard review (confirm/reject) → status tracking until closed**.
+The PoC concretely implements: **AI detection → pending safety event with evidence → human review in the dashboard → confirm, reject, or close**. New events start as `pending`. The operator selects an event from the list to inspect its details and evidence, then chooses **Confirm** (sets `verified`), **Reject** (sets `rejected`), or **Close** (sets `closed`). After an action, the detail panel clears; the event remains in the list and can be selected again. These actions record a human workflow decision and do not automatically perform or verify a corrective action.
 
 ### 2.5 Important framing (from the AI development guide)
 - The AI **does not replace** HSE officers, specialised inspections or certified safety devices. A detection is a **potential report to be verified by a human**, never a final HSE decision.
@@ -171,13 +171,13 @@ CREATE TABLE IF NOT EXISTS events (
     confidence    REAL,                 -- model confidence 0..1
     track_id      INTEGER,              -- tracker id if available
     image_path    TEXT,                 -- evidence snapshot path
-    status        TEXT NOT NULL DEFAULT 'new',  -- 'new' | 'in_progress' | 'verified' | 'closed' | 'rejected'
+    status        TEXT NOT NULL DEFAULT 'pending',  -- 'pending' | 'verified' | 'closed' | 'rejected'
     status_updated TEXT,                -- ISO time of last status change (to measure time-to-close)
     comment       TEXT
 );
 ```
 
-Status workflow: `new → in_progress → verified → closed`, plus `rejected` (human marks it as a false alarm). A human must be able to **confirm or reject** every important alert. The dashboard shows the label **"to be confirmed"**, never "violation confirmed", for AI-created events.
+Status workflow: new detections start as `pending` (awaiting human review). **Confirm** changes the status to `verified`; **Reject** records a false alert as `rejected`; **Close** marks the follow-up as `closed`. The dashboard uses green, red, and slate buttons for these actions, respectively. Selecting an event displays its details and evidence; after an action, the detail panel clears while the event remains available in the list. Existing database rows may retain legacy `new` or `in_progress` statuses.
 
 `db.py` must expose at least:
 ```python
@@ -288,12 +288,11 @@ Open the local URL printed by Streamlit (normally `http://localhost:8501`). It r
 
 ### Dashboard features
 
-Minimum viable:
-- Table of events (id, time, type, zone, priority, confidence, status), filters by status/zone/priority.
-- Click/select an event → show the evidence image and details.
-- Buttons: **Confirm** (`verified`), **Reject** (`rejected`), **In progress**, **Close** (`closed`) → call `update_status`.
-- KPI row: total events, open events, rejected ratio (a proxy for false alarms), average time-to-close.
-- Auto-refresh (button or `st.rerun` / `st.autorefresh` equivalent in installed version).
+Current prototype:
+- Event list (id, time, type, zone, priority, confidence, status) with status/zone/priority filters.
+- Select an event to show its details and evidence image.
+- **Confirm** (`verified`), **Reject** (`rejected`), and **Close** (`closed`) buttons update the selected event through `update_status`; each action clears the detail selection.
+- KPI row: total events, open events, and rejected ratio (a proxy for false alarms).
 - Display the banner "AI detections are potential reports and must be verified by a competent person."
 
 ---

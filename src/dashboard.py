@@ -17,6 +17,43 @@ st.title("MecaIntelligence Safety Monitor")
 st.warning(
     "AI detections are potential reports and must be verified by a competent person."
 )
+st.markdown(
+    """
+    <style>
+    .st-key-confirm_event button {
+        background-color: #15803d;
+        border-color: #15803d;
+        color: white;
+    }
+    .st-key-confirm_event button:hover {
+        background-color: #166534;
+        border-color: #166534;
+        color: white;
+    }
+    .st-key-reject_event button {
+        background-color: #b91c1c;
+        border-color: #b91c1c;
+        color: white;
+    }
+    .st-key-reject_event button:hover {
+        background-color: #991b1b;
+        border-color: #991b1b;
+        color: white;
+    }
+    .st-key-close_event button {
+        background-color: #475569;
+        border-color: #475569;
+        color: white;
+    }
+    .st-key-close_event button:hover {
+        background-color: #334155;
+        border-color: #334155;
+        color: white;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 events = list_events(path=DB_PATH)
 data = pd.DataFrame(events)
@@ -46,7 +83,9 @@ if zone_filter:
 if priority_filter:
     filtered = filtered[filtered["priority"].isin(priority_filter)]
 
-open_count = filtered["status"].isin(["new", "in_progress"]).sum()
+open_count = filtered["status"].isin(
+    ["pending", "new", "verified", "in_progress"]
+).sum()
 rejected_count = (filtered["status"] == "rejected").sum()
 rejected_ratio = rejected_count / len(filtered) if len(filtered) else 0.0
 
@@ -67,35 +106,65 @@ with left:
         "confidence",
         "status",
     ]
-    st.dataframe(
-        filtered[[column for column in columns if column in filtered]],
+    if "selected_event_id" not in st.session_state:
+        st.session_state.selected_event_id = None
+    if "event_table_version" not in st.session_state:
+        st.session_state.event_table_version = 0
+
+    visible_events = filtered.reset_index(drop=True)
+    event_table = st.dataframe(
+        visible_events[[column for column in columns if column in visible_events]],
         use_container_width=True,
         hide_index=True,
+        key=f"safety_events_{st.session_state.event_table_version}",
+        on_select="rerun",
+        selection_mode="single-row",
     )
+    selected_rows = event_table.selection.rows
+    if selected_rows:
+        st.session_state.selected_event_id = int(
+            visible_events.iloc[selected_rows[0]]["id"]
+        )
 
 with right:
     st.subheader("Event details")
-    event_ids = filtered["id"].tolist()
-    if event_ids:
-        selected_id = st.selectbox("Event ID", event_ids)
-        selected = filtered[filtered["id"] == selected_id].iloc[0]
+    selected_id = st.session_state.selected_event_id
+    selected_events = filtered[filtered["id"] == selected_id]
+    if selected_events.empty:
+        st.session_state.selected_event_id = None
+    if not selected_events.empty:
+        selected = selected_events.iloc[0]
         st.write(selected.drop(labels=["id"]).to_dict())
 
         image_path = selected.get("image_path")
         if image_path and Path(str(image_path)).exists():
             st.image(image_path, caption=f"Evidence for event {selected_id}")
 
-        comment = st.text_input("Comment", value=str(selected.get("comment") or ""))
-        button_columns = st.columns(2)
-        if button_columns[0].button("In progress"):
-            update_status(selected_id, "in_progress", comment, DB_PATH)
+        comment = st.text_input(
+            "Comment",
+            value=str(selected.get("comment") or ""),
+            key=f"event_comment_{selected_id}",
+        )
+
+        def save_status(new_status: str) -> None:
+            update_status(selected_id, new_status, comment, DB_PATH)
+            st.session_state.event_table_version += 1
+            if new_status in {"verified", "closed", "rejected"}:
+                st.session_state.selected_event_id = None
             st.rerun()
-        if button_columns[1].button("Reject"):
-            update_status(selected_id, "rejected", comment, DB_PATH)
-            st.rerun()
-        if st.button("Confirm"):
-            update_status(selected_id, "verified", comment, DB_PATH)
-            st.rerun()
-        if st.button("Close"):
-            update_status(selected_id, "closed", comment, DB_PATH)
-            st.rerun()
+
+        button_columns = st.columns(3)
+        if button_columns[0].button(
+            "Confirm", key="confirm_event", use_container_width=True
+        ):
+            save_status("verified")
+        if button_columns[1].button(
+            "Reject", key="reject_event", use_container_width=True
+        ):
+            save_status("rejected")
+        if button_columns[2].button(
+            "Close", key="close_event", use_container_width=True
+        ):
+            save_status("closed")
+    else:
+        st.info("Select an event from the list to see its details.")

@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS events (
     confidence REAL,
     track_id INTEGER,
     image_path TEXT,
-    status TEXT NOT NULL DEFAULT 'new',
+    status TEXT NOT NULL DEFAULT 'pending',
     status_updated TEXT,
     comment TEXT
 );
@@ -54,7 +54,7 @@ def insert_event(event: dict, path: str | Path = "events.db") -> int:
         "comment",
     )
     values = tuple(
-        event.get("status", "new") if column == "status" else event.get(column)
+        event.get("status", "pending") if column == "status" else event.get(column)
         for column in columns
     )
     with closing(init_db(path)) as connection:
@@ -98,7 +98,7 @@ def update_status(
     comment: Optional[str] = None,
     path: str | Path = "events.db",
 ) -> None:
-    allowed = {"new", "in_progress", "verified", "closed", "rejected"}
+    allowed = {"pending", "new", "in_progress", "verified", "closed", "rejected"}
     if new_status not in allowed:
         raise ValueError(f"Invalid status: {new_status}")
 

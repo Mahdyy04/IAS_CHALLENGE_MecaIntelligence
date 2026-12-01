@@ -50,7 +50,7 @@ def test_event_schema_columns(tmp_path):
     } <= columns
 
 
-def test_insert_event_defaults_status_to_new(tmp_path):
+def test_insert_event_defaults_status_to_pending(tmp_path):
     database = tmp_path / "events.db"
     insert_event(
         {
@@ -62,4 +62,4 @@ def test_insert_event_defaults_status_to_new(tmp_path):
     )
 
     events = list_events(path=database)
-    assert events[0]["status"] == "new"
+    assert events[0]["status"] == "pending"

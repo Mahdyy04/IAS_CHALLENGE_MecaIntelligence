@@ -81,7 +81,7 @@ class SafetyRules:
                 "confidence": confidence,
                 "track_id": track_id,
                 "image_path": image_path,
-                "status": "new",
+                "status": "pending",
             },
             self.db_path,
         )
